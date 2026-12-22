@@ -23,7 +23,8 @@
 
 MathdokuGenerator::MathdokuGenerator (SKGraph * graph)
     :
-    mGraph       (graph)
+    mGraph             (graph),
+    mGuessesRequired   (0)
 {
 }
 
@@ -62,6 +63,7 @@ bool MathdokuGenerator::generateMathdokuTypes (BoardContents & puzzle,
 
     qCDebug(KSudokuLog) << "makeCages() required" << numTries << "tries"
              << numMultis << "multi-solutions";;
+    mGuessesRequired = cageGen.guessesRequired();
     puzzle = mGraph->emptyBoard();
     for (int n = 0; n < mGraph->cageCount(); n++) {
          if (mGraph->cage(n).count() == 1) {
@@ -79,6 +81,7 @@ int MathdokuGenerator::solveMathdokuTypes (BoardContents & solution,
     int result   = 0;
     CageGenerator cageGen (solution);
     result = cageGen.checkPuzzle (mGraph, solution, solutionMoves, hideOps);
+    mGuessesRequired = (result == 1) ? cageGen.guessesRequired() : 0;
     return result;
 }
 

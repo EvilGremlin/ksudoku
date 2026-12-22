@@ -164,6 +164,12 @@ public:
      */
     void      retrieveSolution (BoardContents & solution);
 
+    /**
+     * Number of guesses required on the first solution found by the most
+     * recent solveMathdoku() call.
+     */
+    int       guessesRequired() const { return m_firstSolutionGuesses; }
+
     // void      testDLX();  // TODO - Delete this eventually.
 
 private:
@@ -237,6 +243,7 @@ private:
     int              mEndColNum;
     int              mEndRowNum;
     int              mEndNodeNum;
+    int              m_firstSolutionGuesses;
 
     BoardContents    mBoardValues;	// Holds Sudoku problem and solution.
     QList<int> *     mSolutionMoves;	// Sequence of cells used in solution.

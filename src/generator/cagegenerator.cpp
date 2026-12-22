@@ -26,7 +26,8 @@
 
 CageGenerator::CageGenerator (const BoardContents & solution)
     :
-    mSolution (solution)
+    mSolution (solution),
+    mGuessesRequired (0)
 {
     mMinSingles = 2;
     mMaxSingles = 4;
@@ -249,6 +250,7 @@ int CageGenerator::makeCages (SKGraph * graph, QList<int> * solutionMoves,
     int nSolutions = mDLXSolver->solveMathdoku (mGraph, solutionMoves,
                                                 mPossibilities,
                                                 mPossibilitiesIndex, 2);
+    mGuessesRequired = mDLXSolver->guessesRequired();
     if (nSolutions == 0) {
 #ifdef MATHDOKU_LOG
 	qCDebug(KSudokuLog) << "FAILED TO FIND A SOLUTION: nSolutions =" << nSolutions;
@@ -319,6 +321,7 @@ int CageGenerator::checkPuzzle (SKGraph * graph, BoardContents & solution,
     result = mDLXSolver->solveMathdoku (graph, solutionMoves,
                                                mPossibilities,
                                                mPossibilitiesIndex, 2);
+    mGuessesRequired = mDLXSolver->guessesRequired();
     if (result == 1) {
 	// If there is a unique solution, retrieve it from the solver.
 	mDLXSolver->retrieveSolution (solution);

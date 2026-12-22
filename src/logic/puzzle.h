@@ -47,8 +47,11 @@ public:
 	* Creates a new puzzle based on the solver
 	* @param[in] difficulty The difficulty of the new game.
 	* @param[in] symmetry   The symmetry
+	* @param[in] interactive Whether to show generation progress/retry dialogs
+	* @param[in] progress   Optional callback reporting generation progress
 	*/
-	bool init(int difficulty, int symmetry);
+	bool init(int difficulty, int symmetry, bool interactive = true,
+	          const ProgressCallback & progress = ProgressCallback());
 	/**
 	* Tries to create a game on existing values
 	* @param[in]  values The values used for the new puzzle
@@ -76,6 +79,12 @@ public:
 	int hintIndex(int moveNum) const;
 
 	inline bool hasSolution() const { return (m_solution.size() > 0); }
+
+	/**
+	 * Count the number of guesses required to solve this puzzle.
+	 * @return The number of guesses, or -1 if the puzzle cannot be solved.
+	 */
+	int countGuesses() const;
 
 	///@return order of game
 	int order() const { return m_graph->order(); }

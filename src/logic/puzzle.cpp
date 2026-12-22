@@ -66,7 +66,8 @@ bool Puzzle::init() {
 	return true;
 }
 
-bool Puzzle::init(int difficulty, int symmetry) {
+bool Puzzle::init(int difficulty, int symmetry, bool interactive,
+                  const ProgressCallback & progress) {
 	if(m_initialized) return false;
 
 	// Generate a puzzle and its solution.
@@ -75,13 +76,14 @@ bool Puzzle::init(int difficulty, int symmetry) {
 	SudokuType puzzleType = m_graph->specificType();
 
 	auto * board = new SudokuBoard (m_graph);
+	board->setProgressCallback (progress);
 	if ((puzzleType == Mathdoku) ||
 		(puzzleType == KillerSudoku)) {
 
 		loopMKS:
 		success =  board->generateMathdokuKillerSudokuTypes(m_puzzle, m_solution,
 					(Difficulty) difficulty, (Symmetry) symmetry);
-		if (!success){
+		if (!success && interactive){
 			if (KMessageBox::questionTwoActions (m_parent,
 					i18n("Attempts to generate a puzzle failed after "
 					"about 200 tries. Try again?"),
@@ -97,13 +99,15 @@ bool Puzzle::init(int difficulty, int symmetry) {
 		loopSR:
 		success =  board->generateSudokuRoxdokuTypes(m_puzzle, m_solution,
 					(Difficulty) difficulty, (Symmetry) symmetry);
-		int ans = KMessageBox::questionTwoActions (m_parent,
-						board->getMessage(),
-						i18nc("@title:window", "Difficulty Level"),
-						KStandardGuiItem::ok(),
-						KGuiItem(i18nc("@action:button", "&Retry"), QStringLiteral("view-refresh")));
-		if (ans == KMessageBox::SecondaryAction) {
-			goto loopSR;	// Retry puzzle generation.
+		if (interactive) {
+			int ans = KMessageBox::questionTwoActions (m_parent,
+							board->getMessage(),
+							i18nc("@title:window", "Difficulty Level"),
+							KStandardGuiItem::ok(),
+							KGuiItem(i18nc("@action:button", "&Retry"), QStringLiteral("view-refresh")));
+			if (ans == KMessageBox::SecondaryAction) {
+				goto loopSR;	// Retry puzzle generation.
+			}
 		}
 	}
 	if (success) {
@@ -116,6 +120,29 @@ bool Puzzle::init(int difficulty, int symmetry) {
 	}
 	delete board;
 	return success;
+}
+
+int Puzzle::countGuesses() const
+{
+	if (! m_graph || m_puzzle.isEmpty()) {
+		return -1;
+	}
+	SudokuType puzzleType = m_graph->specificType();
+	if ((puzzleType == Mathdoku) || (puzzleType == KillerSudoku)) {
+		MathdokuGenerator mg (m_graph);
+		BoardContents solution;
+		QList<int> moves;
+		int result = mg.solveMathdokuTypes (solution, &moves);
+		if (result != 1) {
+			return -1;
+		}
+		return mg.guessesRequired();
+	}
+
+	auto * board = new SudokuBoard (m_graph);
+	int guesses = board->countGuesses (m_puzzle);
+	delete board;
+	return guesses;
 }
 
 int Puzzle::init(const BoardContents & values) {

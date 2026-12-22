@@ -54,10 +54,30 @@ public:
 	void print (const ksudoku::Game & game);
 	void endPrint();
 
+	/**
+	 * Start an explicit print job for one or more generated puzzles.
+	 * @param puzzlesPerPage Number of puzzles per page: 1, 2 or 4.
+	 */
+	bool beginPrintJob (int puzzlesPerPage);
+
+	/**
+	 * Draw a puzzle in the next slot of the current job, starting a new
+	 * page when the current one is full.
+	 */
+	bool printGame (const ksudoku::Game & game);
+
+	/**
+	 * Finish the current job and optionally report that output was sent.
+	 */
+	void finishPrintJob (bool showCompletionMessage = true);
+
 private:
 	enum Edge {Left = 0, Right, Above, Below, Detached};
 
-	bool setupOutputDevices (int leastCellsToFit, int puzzleWidth);
+	bool openPrintDialog();
+	bool legacyMultiFits (const SKGraph * graph) const;
+	void setupPageLayout (const SKGraph * graph, int puzzlesPerPage);
+	void drawPuzzle (const ksudoku::Game & game);
 
 	void drawBlocks (const ksudoku::Puzzle * puzzle,
 			 const SKGraph * graph);
@@ -78,7 +98,8 @@ private:
 	int m_quadrant;
 	int m_across;
 	int m_down;
-	bool m_printMulti;
+	bool m_batchMode;
+	int m_batchPerPage;
 	int m_sCell;
 	int m_topX;
 	int m_topY;

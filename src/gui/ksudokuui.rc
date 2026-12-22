@@ -17,6 +17,7 @@
 		<Action group="save_merge" name="game_save_as" />
 		<Separator group="save_merge" />
 		<Action group="print_merge" name="game_print" />
+		<Action group="print_merge" name="game_generate_print" />
 		<Separator group="print_merge" />
 		<Action group="game_merge" name="game_quit" />
 	</Menu>
@@ -49,6 +50,7 @@
 	<Action name="game_restart" />
         <Action name="game_pause" />
 	<Action name="game_print" />
+	<Action name="game_generate_print" />
 </ToolBar>
 
 <ToolBar noMerge="1" name="actionsToolbar" position="top">

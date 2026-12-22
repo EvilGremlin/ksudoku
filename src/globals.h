@@ -21,6 +21,11 @@
 
 #include <QList>
 
+#include <functional>
+
+// Reports generation progress (current, maximum). Returning false cancels.
+using ProgressCallback = std::function<bool(int current, int maximum)>;
+
 // Values used in vacant and unusable cells (e.g. for Samurai puzzles).
 #define VACANT 0
 #define UNUSABLE -1

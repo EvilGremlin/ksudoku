@@ -28,6 +28,8 @@
 #include <QUrl>
 #include <QWidget>
 
+#include "globals.h"
+
 class SKGraph;
 namespace ksudoku {
 
@@ -56,11 +58,15 @@ public:
 	/// Whether this variant can be started without any values in the grid
 	virtual bool canStartEmpty() const = 0;
 
+	/// Whether puzzles of this variant can be printed
+	virtual bool canPrint() = 0;
+
 	/// Creates a game without a puzzle but with an empty grid
 	virtual Game startEmpty() = 0;
 
 	/// Creates an instance of this game variant
-	virtual Game createGame(int difficulty, int symmetry) = 0;
+	virtual Game createGame(int difficulty, int symmetry, bool interactive = true,
+	                        const ProgressCallback & progress = ProgressCallback()) = 0;
 
 	/// Creates the correct view for the game.
 	/// Game needs to be compatible with this GameVariant
@@ -140,8 +146,10 @@ public:
 	bool canConfigure() const override;
 	bool configure() override;
 	bool canStartEmpty() const override;
+	bool canPrint() override;
 	Game startEmpty() override;
-	Game createGame(int difficulty, int symmetry) override;
+	Game createGame(int difficulty, int symmetry, bool interactive = true,
+	                const ProgressCallback & progress = ProgressCallback()) override;
 	KsView* createView(const Game& game) const override;
 
 private:
@@ -160,8 +168,10 @@ public:
 	bool canConfigure() const override;
 	bool configure() override;
 	bool canStartEmpty() const override;
+	bool canPrint() override;
 	Game startEmpty() override;
-	Game createGame(int difficulty, int symmetry) override;
+	Game createGame(int difficulty, int symmetry, bool interactive = true,
+	                const ProgressCallback & progress = ProgressCallback()) override;
 	KsView* createView(const Game& game) const override;
 
 private:
@@ -180,8 +190,10 @@ public:
 	bool canConfigure() const override;
 	bool configure() override;
 	bool canStartEmpty() const override;
+	bool canPrint() override;
 	Game startEmpty() override;
-	Game createGame(int difficulty, int symmetry) override;
+	Game createGame(int difficulty, int symmetry, bool interactive = true,
+	                const ProgressCallback & progress = ProgressCallback()) override;
 	KsView* createView(const Game& game) const override;
 
 private:

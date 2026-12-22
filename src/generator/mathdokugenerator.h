@@ -67,8 +67,12 @@ public:
     int solveMathdokuTypes     (BoardContents & solution,
                                 QList<int> * solutionMoves);
 
+    /// Number of guesses required by the most recently generated/solved puzzle.
+    int guessesRequired() const { return mGuessesRequired; }
+
 private:
     SKGraph *  mGraph;		// The layout, rules and geometry of the puzzle.
+    int        mGuessesRequired;
 };
 
 #endif // MATHDOKUGENERATOR_H

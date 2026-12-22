@@ -25,6 +25,7 @@
 #include "globals.h"
 
 #include <QAction>
+#include <QApplication>
 #include <QComboBox>
 #include <QDateTime>
 #include <QDir>
@@ -37,6 +38,7 @@
 #include <QLabel>
 #include <QHBoxLayout>
 #include <QKeySequence>
+#include <QProgressDialog>
 #include <QStandardPaths>
 #include <QStatusBar>
 #include <QUrl>
@@ -63,6 +65,7 @@
 #include "serializer.h"
 
 #include "puzzleprinter.h"
+#include "printmultipledialog.h"
 
 #include "gamevariants.h"
 #include "welcomescreen.h"
@@ -529,7 +532,223 @@ void KSudoku::dubPuzzle()
 
 void KSudoku::genMultiple()
 {
-	//KMessageBox::information(this, i18n("Sorry, this feature is under development."));
+	if (!m_welcomeScreen || !m_gameVariants) {
+		return;
+	}
+
+	PrintMultipleDialog dialog(this, m_gameVariants,
+	                           m_welcomeScreen->selectedVariant());
+	if (!dialog.hasPrintableVariants()) {
+		KMessageBox::information(this,
+			i18n("No printable puzzle types are available."));
+		return;
+	}
+	if (dialog.exec() != QDialog::Accepted) {
+		return;
+	}
+
+	ksudoku::GameVariant *variant = dialog.selectedVariant();
+	if (!variant) {
+		return;
+	}
+	const int difficulty      = dialog.difficulty();
+	const int symmetry        = dialog.symmetry();
+	const int count           = qBound(1, dialog.puzzleCount(), 200);
+	const int puzzlesPerPage  = dialog.puzzlesPerPage();
+	const int allowedGuesses  = dialog.allowedGuesses();
+	const bool limitGuesses   = (allowedGuesses >= 0);
+	const int triesPerPuzzle  = qBound(1, dialog.triesPerPuzzle(), 1000);
+
+	if (!m_puzzlePrinter) {
+		m_puzzlePrinter = new PuzzlePrinter(this);
+	}
+	if (!m_puzzlePrinter->beginPrintJob(puzzlesPerPage)) {
+		return;
+	}
+
+	QProgressDialog progress(this);
+	progress.setWindowTitle(i18nc("@title:window", "Generating Puzzles"));
+	progress.setWindowModality(Qt::WindowModal);
+	progress.setCancelButtonText(i18nc("@action:button", "Cancel"));
+	progress.setLabelText(
+		i18n("Preparing to generate %1 puzzles to print…", count));
+	const int progressSteps = count * 1000;
+	progress.setRange(0, progressSteps);
+	progress.setValue(0);
+	progress.setMinimumDuration(0);
+	progress.setAutoClose(false);
+	progress.setAutoReset(false);
+	progress.show();
+	QApplication::processEvents();
+
+	bool canceled   = false;
+	bool printError = false;
+	int  generated  = 0;
+	int  skipped    = 0;
+
+	auto setJobProgress = [&](int completedPuzzles, double fraction) {
+		const double value = (completedPuzzles +
+		                      qBound(0.0, fraction, 1.0)) * 1000.0;
+		progress.setValue(qBound(0, progressSteps, qRound(value)));
+	};
+
+	for (int i = 0; i < count; ++i) {
+		if (progress.wasCanceled()) {
+			canceled = true;
+			break;
+		}
+
+		ksudoku::Game game;
+		bool made = false;
+		for (int attempt = 0; (attempt < triesPerPuzzle) && !made; ++attempt) {
+			if (progress.wasCanceled()) {
+				canceled = true;
+				break;
+			}
+			const double attemptStart =
+				static_cast<double>(attempt) / triesPerPuzzle;
+			setJobProgress(i, attemptStart);
+			progress.setLabelText(
+				i18n("Generating puzzle %1 of %2 to print "
+				     "(try %3 of %4)…",
+				     i + 1, count, attempt + 1, triesPerPuzzle));
+			QApplication::processEvents();
+			if (progress.wasCanceled()) {
+				canceled = true;
+				break;
+			}
+
+			const ProgressCallback generationProgress =
+				[&](int current, int maximum) -> bool {
+					if (progress.wasCanceled()) {
+						canceled = true;
+						return false;
+					}
+					progress.setLabelText(
+						i18n("Generating puzzle %1 of %2 "
+						     "to print (try %3 of %4)…",
+						     i + 1, count, attempt + 1,
+						     triesPerPuzzle));
+					double inner = 0.0;
+					if (maximum > 0) {
+						inner = qBound(0.0,
+						    static_cast<double>(current) /
+						    maximum, 1.0);
+					}
+					setJobProgress(i, (attempt + inner * 0.5) /
+					                   triesPerPuzzle);
+					QApplication::processEvents();
+					if (progress.wasCanceled()) {
+						canceled = true;
+						return false;
+					}
+					return true;
+				};
+			ksudoku::Game candidate =
+				variant->createGame(difficulty, symmetry, false,
+				                    generationProgress);
+			if (canceled) {
+				break;
+			}
+
+			setJobProgress(i, (attempt + 0.5) / triesPerPuzzle);
+			progress.setLabelText(
+				i18n("Testing puzzle %1 of %2 to print "
+				     "(try %3 of %4)…",
+				     i + 1, count, attempt + 1, triesPerPuzzle));
+			QApplication::processEvents();
+			if (progress.wasCanceled()) {
+				canceled = true;
+				break;
+			}
+
+			bool accepted = (candidate.isValid() &&
+			                 candidate.puzzle() &&
+			                 candidate.puzzle()->hasSolution());
+			if (accepted && limitGuesses) {
+				const int guesses = candidate.puzzle()->countGuesses();
+				if ((guesses < 0) || (guesses > allowedGuesses)) {
+					accepted = false;
+				}
+			}
+			setJobProgress(i, static_cast<double>(attempt + 1) /
+			                  triesPerPuzzle);
+			QApplication::processEvents();
+			if (progress.wasCanceled()) {
+				canceled = true;
+				break;
+			}
+
+			if (accepted) {
+				game = candidate;
+				made = true;
+			}
+		}
+		if (canceled) {
+			break;
+		}
+		if (!made) {
+			++skipped;
+			setJobProgress(i + 1, 0.0);
+			progress.setLabelText(
+				i18n("Skipped puzzle %1 of %2 after %3 tries…",
+				     i + 1, count, triesPerPuzzle));
+			QApplication::processEvents();
+			continue;
+		}
+		if (!m_puzzlePrinter->printGame(game)) {
+			printError = true;
+			break;
+		}
+		++generated;
+		setJobProgress(i + 1, 0.0);
+		progress.setLabelText(
+			i18n("Added puzzle %1 of %2 to print job…", i + 1, count));
+		QApplication::processEvents();
+	}
+	progress.close();
+
+	if (printError) {
+		m_puzzlePrinter->finishPrintJob(false);
+		KMessageBox::error(this,
+			i18n("Unable to send the generated puzzles to the printer."),
+			i18nc("@title:window", "Generate and Print Multiple Puzzles"));
+		return;
+	}
+	if (canceled) {
+		m_puzzlePrinter->finishPrintJob(false);
+		if (generated > 0) {
+			KMessageBox::information(this,
+				i18np("Generation was canceled after %1 puzzle. "
+				      "The generated puzzle will be printed.",
+				      "Generation was canceled after %1 puzzles. "
+				      "The generated puzzles will be printed.",
+				      generated));
+		}
+		else {
+			KMessageBox::information(this, i18n("Generation was canceled."));
+		}
+		return;
+	}
+	if (generated == 0) {
+		m_puzzlePrinter->finishPrintJob(false);
+		KMessageBox::information(this,
+			i18n("No puzzles could be generated with the selected type "
+			     "and parameters after %1 tries per puzzle.",
+			     triesPerPuzzle),
+			i18nc("@title:window", "Generate and Print Multiple Puzzles"));
+		return;
+	}
+	if (skipped > 0) {
+		KMessageBox::information(this,
+			i18np("%1 puzzle could not be generated after %2 tries "
+			      "and was skipped.",
+			      "%1 puzzles could not be generated after %2 tries "
+			      "each and were skipped.",
+			      skipped, triesPerPuzzle),
+			i18nc("@title:window", "Generate and Print Multiple Puzzles"));
+	}
+	m_puzzlePrinter->finishPrintJob(true);
 }
 
 void KSudoku::setupActions()
@@ -549,6 +768,16 @@ void KSudoku::setupActions()
 	m_gameSave = KGameStandardAction::save(this, &KSudoku::gameSave, actionCollection());
 	m_gameSaveAs = KGameStandardAction::saveAs(this, &KSudoku::gameSaveAs, actionCollection());
 	KGameStandardAction::print(this, &KSudoku::gamePrint, actionCollection());
+	auto *printMultipleAction = new QAction(this);
+	actionCollection()->addAction(QStringLiteral("game_generate_print"),
+	                              printMultipleAction);
+	printMultipleAction->setText(
+		i18nc("@action", "Generate and Print Multiple Puzzles…"));
+	printMultipleAction->setIcon(
+		QIcon::fromTheme(QStringLiteral("document-print")));
+	connect(printMultipleAction, &QAction::triggered,
+	        this, &KSudoku::genMultiple);
+	addAction(printMultipleAction);
 	KGameStandardAction::quit(this, &KSudoku::close, actionCollection());
 	// TODO Export is disabled due to missing port to KDE4.
 // 	createAction("game_export", SLOT(gameExport()), i18n("Export"));

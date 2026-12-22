@@ -497,6 +497,19 @@
 			</varlistentry>
 			<varlistentry>
 				<term><menuchoice>
+					<guimenu>Game</guimenu>
+					<guimenuitem>Generate and Print Multiple Puzzles…</guimenuitem>
+				</menuchoice></term>
+				<listitem><para><action>Generates and
+				prints</action> up to 200 two-dimensional
+				puzzles of a chosen type, difficulty and
+				symmetry, optionally limiting the number of
+				guesses allowed to solve them and the number of
+				generation tries per puzzle, with one, two or
+				four puzzles per page.</para></listitem>
+			</varlistentry>
+			<varlistentry>
+				<term><menuchoice>
 					<shortcut><keycombo action="simul">&Ctrl;<keycap>Q</keycap></keycombo></shortcut>
 					<guimenu>Game</guimenu>
 					<guimenuitem>Quit</guimenuitem>

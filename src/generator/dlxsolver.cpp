@@ -24,6 +24,7 @@
 DLXSolver::DLXSolver (QObject * parent)
     :
     QObject       (parent),
+    m_firstSolutionGuesses (0),
     mBoardValues  (0),
     mSolutionMoves(nullptr),
     mGraph        (nullptr)
@@ -529,8 +530,10 @@ int DLXSolver::solveDLX (int solutionLimit)
     DLXNode * currNode = nullptr;
     DLXNode * bestCol  = nullptr;
     QList<DLXNode *> solution;
+    QList<bool> guessLevels;
     bool searching     = true;
     bool descending    = true;
+    m_firstSolutionGuesses = 0;
 
     if (mCorner->right == mCorner) {
 	// Empty matrix, nothing to solve.
@@ -556,6 +559,7 @@ int DLXSolver::solveDLX (int solutionLimit)
         coverColumn (bestCol);
         currNode = bestCol->below;
         solution.append (currNode);
+        guessLevels.append (min > 1);
 #ifdef DLX_LOG
         fprintf (stderr, "CURRENT SOLUTION: %d rows:", solution.size());
         for (DLXNode * q : std::as_const(solution)) {
@@ -579,6 +583,15 @@ int DLXSolver::solveDLX (int solutionLimit)
                 }
                 // All columns covered: a solution has been found.
                 solutionCount++;
+                if (solutionCount == 1) {
+                    int guesses = 0;
+                    for (const bool guessLevel : std::as_const(guessLevels)) {
+                        if (guessLevel) {
+                            guesses++;
+                        }
+                    }
+                    m_firstSolutionGuesses = guesses;
+                }
                 recordSolution (solutionCount, solution);
                 if (solutionCount == solutionLimit) {
                     return solutionCount;
@@ -590,6 +603,9 @@ int DLXSolver::solveDLX (int solutionLimit)
                 if (level > 0) {
                     // Backtrack by one level.
                     solution.removeLast();
+                    if (! guessLevels.isEmpty()) {
+                        guessLevels.removeLast();
+                    }
                     level--;
                     currNode = solution.at (level);
                     bestCol  = currNode->columnHeader;

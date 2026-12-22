@@ -27,6 +27,7 @@
 #include <QPrintDialog>
 #include <QPainter>
 #include <QLine>
+#include <QtMath>
 
 #include <KLocalizedString>
 #include <KMessageBox>
@@ -44,31 +45,153 @@ PuzzlePrinter::PuzzlePrinter(QWidget * parent)
 	m_printer(nullptr),
 	m_p(nullptr),
 	m_quadrant(0),
-	m_across(2),
-	m_down(2)
+	m_across(1),
+	m_down(1),
+	m_batchMode(false),
+	m_batchPerPage(1),
+	m_sCell(1),
+	m_topX(0),
+	m_topY(0)
 {
 }
 
 PuzzlePrinter::~PuzzlePrinter()
 {
+    if (m_p != nullptr) {
+        if (m_p->isActive()) {
+            m_p->end();
+        }
+        delete m_p;
+    }
+    delete m_printer;
 }
 
-void PuzzlePrinter::print (const ksudoku::Game & game)
+bool PuzzlePrinter::openPrintDialog()
+{
+    m_printer = new QPrinter (QPrinter::HighResolution);
+    QPrintDialog dialog(m_printer, m_parent);
+    dialog.setWindowTitle(i18nc("@title:window", "Print Sudoku Puzzle"));
+    if (dialog.exec() != QDialog::Accepted) {
+        delete m_printer;
+        m_printer = nullptr;
+        return false;
+    }
+    // Use the full page and apply our own borders so that each puzzle keeps
+    // at least a 10 mm margin all around.
+    m_printer->setFullPage (true);
+    return true;
+}
+
+bool PuzzlePrinter::legacyMultiFits (const SKGraph * graph) const
+{
+    const int pageW   = m_printer->width();
+    const int pageH   = m_printer->height();
+    const int minPage = qMax(1, qMin(pageW, pageH));
+    const int space   = minPage - (minPage / 20);	// About 2.5% each side.
+    const int gridW   = qMax(1, graph->sizeX());
+    const int gridH   = qMax(1, graph->sizeY());
+    const int cells   = qMax(20, qMax(gridW, gridH));	// Avoid huge cells.
+    const int cell    = space / cells;
+    const int sizeW   = gridW * cell;
+    const int sizeH   = gridH * cell;
+
+    return ((pageW - pageW / 20) >= 2 * sizeW) &&
+           ((pageH - pageH / 20) >= 2 * sizeH);
+}
+
+void PuzzlePrinter::setupPageLayout (const SKGraph * graph, int puzzlesPerPage)
+{
+    int across = 1;
+    int down   = 1;
+    if (puzzlesPerPage == 2) {
+        // Put two puzzles side by side in landscape, otherwise stack them.
+        if (m_printer->width() >= m_printer->height()) {
+            across = 2;
+            down   = 1;
+        }
+        else {
+            across = 1;
+            down   = 2;
+        }
+    }
+    else if (puzzlesPerPage == 4) {
+        across = 2;
+        down   = 2;
+    }
+    m_across = across;
+    m_down   = down;
+
+    const int pageW   = m_printer->width();
+    const int pageH   = m_printer->height();
+    // A small allowance keeps the visible border at 10 mm or more after
+    // rasterisation and rounding.
+    const int border  = qMax(1, qCeil(10.2 * m_printer->resolution() / 25.4));
+    const int gutter  = border;
+
+    const int gridW   = qMax(1, graph->sizeX());
+    const int gridH   = qMax(1, graph->sizeY());
+    const int col     = m_quadrant % across;
+    const int row     = m_quadrant / across;
+
+    auto halfStroke = [](int cell) {
+        int thin = cell / 40;
+        return (thin > 0) ? thin : 1;
+    };
+    auto neededWidth = [&](int cell) {
+        int pad = halfStroke(cell);
+        return 2 * border + across * gridW * cell +
+               (across - 1) * gutter + 2 * across * pad;
+    };
+    auto neededHeight = [&](int cell) {
+        int pad = halfStroke(cell);
+        return 2 * border + down * gridH * cell +
+               (down - 1) * gutter + 2 * down * pad;
+    };
+
+    // Find the largest square cell size that keeps at least the required
+    // border around every puzzle.
+    const double availW = qMax(0, pageW - 2 * border - (across - 1) * gutter);
+    const double availH = qMax(0, pageH - 2 * border - (down - 1) * gutter);
+    const double cellW  = availW / (across * (gridW + 0.05));
+    const double cellH  = availH / (down * (gridH + 0.05));
+    int cell = qMax(1, static_cast<int>(qMin(cellW, cellH)));
+    while ((cell > 1) &&
+           ((neededWidth(cell) > pageW) || (neededHeight(cell) > pageH))) {
+        --cell;
+    }
+    m_sCell = cell;
+
+    const int pad    = halfStroke(m_sCell);
+    const int extraW = qMax(0, pageW - neededWidth(m_sCell));
+    const int extraH = qMax(0, pageH - neededHeight(m_sCell));
+    const int extraX = extraW / (across + 1);
+    const int extraY = extraH / (down + 1);
+    const int outerX = border + pad + extraX;
+    const int innerX = gutter + 2 * pad + extraX;
+    const int outerY = border + pad + extraY;
+    const int innerY = gutter + 2 * pad + extraY;
+
+    m_topX = outerX + col * (gridW * m_sCell + innerX);
+    m_topY = outerY + row * (gridH * m_sCell + innerY);
+
+    // Set up pen-parameters for the heavy and light line-drawing.
+    int thin    = m_sCell / 40;	// Allow 2.5%.
+    int thick   = (thin > 0) ? 2 * thin : 2;
+
+    m_light.setColor (QColor(0x88, 0x88, 0x88));
+    m_light.setWidth (thin);
+    m_heavy.setColor (QColor(Qt::black));
+    m_heavy.setWidth (thick);
+    m_heavy.setCapStyle (Qt::RoundCap);
+    m_dashes.setColor (QColor(Qt::black));
+    m_dashes.setWidth (thin);
+    m_dashes.setStyle (Qt::DashLine);
+}
+
+void PuzzlePrinter::drawPuzzle (const ksudoku::Game & game)
 {
     const ksudoku::Puzzle * puzzle = game.puzzle();
     const SKGraph *         graph  = puzzle->graph();
-    if (graph->sizeZ() > 1) {
-        KMessageBox::information (m_parent,
-            i18n("Sorry, cannot print three-dimensional puzzles."));
-        return;
-    }
-    const int leastCellsToFit = 20;	// Avoids huge cells in small puzzles.
-
-    // Set up a QPrinter and a QPainter and allocate space on the page.
-    bool pageFilled = setupOutputDevices (leastCellsToFit, graph->sizeX());
-    if (! m_printer) {
-	return;				// The user did not select a printer.
-    }
 
     // Draw the puzzle grid and its contents.
     bool hasBlocks   = (graph->specificType() != Mathdoku);
@@ -83,8 +206,56 @@ void PuzzlePrinter::print (const ksudoku::Game & game)
 	drawCages (puzzle, graph, killerStyle);	// KillerSudoku has blocks too.
     }
     drawValues (game, graph);		// Print starting and filled-in values.
+}
 
-    if (pageFilled) {
+void PuzzlePrinter::print (const ksudoku::Game & game)
+{
+    const ksudoku::Puzzle * puzzle = game.puzzle();
+    if (! puzzle || ! puzzle->graph()) {
+        return;
+    }
+    const SKGraph * graph = puzzle->graph();
+    if (graph->sizeZ() > 1) {
+        KMessageBox::information (m_parent,
+            i18n("Sorry, cannot print three-dimensional puzzles."));
+        return;
+    }
+
+    if (m_printer == nullptr && ! openPrintDialog()) {
+        return;				// The user did not select a printer.
+    }
+    if (m_p == nullptr) {
+        m_p = new QPainter (m_printer);	// Start a new print job.
+        if (! m_p->isActive()) {
+            delete m_p;
+            m_p = nullptr;
+            delete m_printer;
+            m_printer = nullptr;
+            KMessageBox::error (m_parent,
+                i18n("Unable to start a print job."));
+            return;
+        }
+    }
+
+    const bool manyUp = Settings::printMulti() && legacyMultiFits (graph);
+    const int puzzlesPerPage = manyUp ? 4 : 1;
+
+    // If the new puzzle will not fit on the current page, flush the page.
+    if (m_quadrant > 0) {
+        const int newAcross = manyUp ? 2 : 1;
+        const int newDown   = manyUp ? 2 : 1;
+        if ((m_quadrant >= puzzlesPerPage) ||
+            (newAcross != m_across) || (newDown != m_down)) {
+            m_printer->newPage();
+            m_quadrant = 0;
+        }
+    }
+
+    setupPageLayout (graph, puzzlesPerPage);
+    drawPuzzle (game);
+    ++m_quadrant;
+
+    if (m_quadrant >= puzzlesPerPage) {
         endPrint();			// Print immediately.
     }
     else {
@@ -96,84 +267,93 @@ void PuzzlePrinter::print (const ksudoku::Game & game)
     }
 }
 
-void PuzzlePrinter::endPrint()
+bool PuzzlePrinter::beginPrintJob (int puzzlesPerPage)
 {
+    if ((puzzlesPerPage != 1) && (puzzlesPerPage != 2) &&
+        (puzzlesPerPage != 4)) {
+        return false;
+    }
+    if ((m_p != nullptr) || (m_printer != nullptr)) {
+        finishPrintJob(false);
+    }
+    if (! openPrintDialog()) {
+        return false;
+    }
+    m_batchMode    = true;
+    m_batchPerPage = puzzlesPerPage;
+    m_quadrant     = 0;
+    return true;
+}
+
+bool PuzzlePrinter::printGame (const ksudoku::Game & game)
+{
+    if (! m_batchMode || (m_printer == nullptr)) {
+        return false;
+    }
+    const ksudoku::Puzzle * puzzle = game.puzzle();
+    if (! puzzle || ! puzzle->graph()) {
+        return false;
+    }
+    const SKGraph * graph = puzzle->graph();
+    if (graph->sizeZ() > 1) {
+        KMessageBox::information (m_parent,
+            i18n("Sorry, cannot print three-dimensional puzzles."));
+        return false;
+    }
+
+    if (m_p == nullptr) {
+        m_p = new QPainter (m_printer);
+        if (! m_p->isActive()) {
+            delete m_p;
+            m_p = nullptr;
+            return false;
+        }
+    }
+    if (m_quadrant >= m_batchPerPage) {
+        if (! m_printer->newPage()) {
+            return false;
+        }
+        m_quadrant = 0;
+    }
+
+    setupPageLayout (graph, m_batchPerPage);
+    drawPuzzle (game);
+    ++m_quadrant;
+    return true;
+}
+
+void PuzzlePrinter::finishPrintJob (bool showCompletionMessage)
+{
+    const bool hadPainter = (m_p != nullptr);
     if (m_p != nullptr) {
         // The current print output goes to the printer when the painter ends.
-        m_p->end();
+        if (m_p->isActive()) {
+            m_p->end();
+        }
         delete m_p;
         m_p = nullptr;
-        m_quadrant = 0;
+    }
+    delete m_printer;
+    m_printer = nullptr;
+    m_quadrant = 0;
+    m_batchMode = false;
+    m_batchPerPage = 1;
+
+    if (showCompletionMessage && hadPainter) {
         KMessageBox::information (m_parent,
             i18n ("KSudoku has sent output to your printer."));
     }
 }
 
-bool PuzzlePrinter::setupOutputDevices (int leastCellsToFit, int puzzleWidth)
+void PuzzlePrinter::endPrint()
 {
-    // The printer and painter objects can persist between print requests, so
-    // (if required) we can print several puzzles per page and defer printing
-    // until the page is full or KSudoku terminates and the painter ends itself.
-    // NOTE: Must create painter before using functions like m_printer->width().
-    if (m_printer == nullptr) {
-        m_printer = new QPrinter (QPrinter::HighResolution);
-        auto * dialog = new QPrintDialog(m_printer, m_parent);
-        dialog->setWindowTitle(i18nc("@title:window", "Print Sudoku Puzzle"));
-        if (dialog->exec() != QDialog::Accepted) {
-            delete m_printer;
-            m_printer = nullptr;
-            return false;
-        }
+    if (m_p != nullptr) {
+        finishPrintJob(true);
     }
-    if (m_p == nullptr) {
-        m_p = new QPainter (m_printer);	// Start a new print job.
+    else if (m_printer != nullptr) {
+        delete m_printer;
+        m_printer = nullptr;
     }
-    m_printMulti = Settings::printMulti();
-
-    // Calculate the printed dimensions of the puzzle.
-    m_printer->setFullPage (false);		// Allow minimal margins.
-    int pixels  = qMin (m_printer->width(), m_printer->height());
-    int space   = pixels - (pixels / 20);	// Allow about 2.5% each side.
-    int pCells  = qMax (leastCellsToFit, puzzleWidth);	// Cells to allocate.
-    m_sCell     = space / pCells;		// Size of each cell.
-    int size    = puzzleWidth * m_sCell;	// Size of the whole puzzle.
-
-    // Check if we require more than one puzzle per page and if they would fit.
-    bool manyUp = m_printMulti && (pixels > (m_across * size));
-    int margin1 = manyUp ? (pixels - m_across * size) / (m_across + 1)	// > 1.
-                         : (pixels - size) / 2;				// = 1.
-    pixels      = qMax (m_printer->width(), m_printer->height());
-    int margin2 = manyUp ? (pixels - m_down * size) / (m_down + 1)	// > 1.
-                         : (pixels - size) / 2;				// = 1.
-
-    // Check for landscape vs. portrait mode and set the margins accordingly.
-    m_topX = (m_printer->width() < m_printer->height())? margin1 : margin2;
-    m_topY = (m_printer->width() < m_printer->height())? margin2 : margin1;
-
-    // If new puzzle will not fit a quadrant and page is not empty, flush page.
-    if ((m_quadrant > 0) && (! manyUp)) {
-        m_printer->newPage();
-        m_quadrant = 0;
-    }
-    m_topX = manyUp ? m_topX + (m_quadrant%m_across) * (m_topX + size) : m_topX;
-    m_topY = manyUp ? m_topY + (m_quadrant/m_across) * (m_topY + size) : m_topY;
-    m_quadrant = manyUp ? (m_quadrant + 1) : (m_across * m_down);
-
-    // Set up pen-parameters for the heavy and light line-drawing.
-    int thin    = m_sCell / 40;	// Allow 2.5%.
-    int thick   = (thin > 0) ? 2 * thin : 2;
-
-    m_light.setColor (QColor(0x88, 0x88, 0x88));
-    m_light.setWidth (thin);
-    m_heavy.setColor (QColor(Qt::black));
-    m_heavy.setWidth (thick);
-    m_heavy.setCapStyle (Qt::RoundCap);
-    m_dashes.setColor (QColor(Qt::black));
-    m_dashes.setWidth (thin);
-    m_dashes.setStyle (Qt::DashLine);
-
-    // Return true if the page will be filled up after drawing the puzzle.
-    return ((! manyUp) || (m_quadrant >= (m_across * m_down)));
 }
 
 void PuzzlePrinter::drawBlocks (const ksudoku::Puzzle * puzzle,

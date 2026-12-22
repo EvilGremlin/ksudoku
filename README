@@ -1,8 +1,7 @@
 PROGRAM NAME  ksudoku
 LICENSE       GPL v2
-VERSION       0.3
-AUTHOR        Francesco Rossi <redsh@email.it> 2005
-DATE          29/9/2005
+ORIGINAL AUTHOR Francesco Rossi <redsh@email.it> 2005
+VERSION       See project() in CMakeLists.txt
 
 KSudoku is a program that can generate and solve sudoku (en.wikipedia.org/wiki/Sudoku)  puzzles (of different difficulty level) using a randomized least-candidate algorithm.
 From version 0.3 i added a new kind of puzzles: 3d puzzles. (see changelog)
@@ -11,20 +10,32 @@ In order to create a playable puzzle it fills a blank sudoku grid with a complet
 The GUI is user-friendly and requires KDE and opengl.
 Written in C++.
 
-REQUIREMENTS :
-	- open gl library (also header files)  - mesa3d.org
-	- glu library (also header files) - mesa3d.org
-	- kde headers and libs
+BUILD REQUIREMENTS :
+	- CMake 3.16 or newer and a C++ compiler (g++ or clang++)
+	- Qt 6.5 or newer (Widgets, PrintSupport, Svg and OpenGLWidgets modules)
+	- Extra CMake Modules (ECM) 6.0 or newer
+	- KDE Frameworks 6.0 or newer: Archive, Config, ConfigWidgets,
+	  CoreAddons, Crash, DBusAddons, DocTools, GuiAddons, I18n, KIO,
+	  JobWidgets, WidgetsAddons and XmlGui
+	- libkdegames (KDEGames6) 6.0 or newer
+	- OpenGL and GLU libraries (optional; required for the 3D Roxdoku puzzles)
+	- gzip or 7-Zip (used to generate the SVGZ icon and shape assets)
 
 INSTALLATION
 
 1. Open a shell in project directory (the one where this file is located)
-2. Ectract project tar -xvvzf ksudoku-0.3.tar.gz
-2. Run "./configure --prefix=`kdeconfig --prefix`"
-(will install the program in /usr/local/kde, if you want to install in /usr run "./configure --prefix=/usr")
-3. Run "make"
-4. Run "make install" as root.
-5. Run "ksudoku" (if does not start check point 2)
+2. Configure the build with CMake:
+   cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+   (add -DCMAKE_INSTALL_PREFIX=/usr to install into /usr instead of the
+   default /usr/local; CMake also accepts other generators, such as
+   "Unix Makefiles")
+3. Build the program:
+   cmake --build build
+4. Install it (run with appropriate privileges, e.g. as root or with sudo,
+   when installing into a system prefix):
+   cmake --install build
+5. Run "ksudoku". You can also run it directly from the build tree with
+   "./build/bin/ksudoku".
 
 
 CHANGE LOG 0.3

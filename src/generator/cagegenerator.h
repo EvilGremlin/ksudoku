@@ -113,10 +113,14 @@ public:
     int checkPuzzle (SKGraph * graph, BoardContents & solution,
                      QList<int> * solutionMoves, bool hideOperators);
 
+    /// Number of guesses required by the most recently checked puzzle.
+    int guessesRequired() const { return mGuessesRequired; }
+
 private:
     SKGraph *     mGraph;		// The geometry of the puzzle.
     DLXSolver *   mDLXSolver;		// A solver for generated puzzles.
     BoardContents mSolution;
+    int           mGuessesRequired;
 
     int           mOrder;		// The height and width of the grid.
     int           mBoardArea;		// The number of cells in the grid.

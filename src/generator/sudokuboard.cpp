@@ -90,6 +90,11 @@ void SudokuBoard::setSeed()
     }
 }
 
+void SudokuBoard::setProgressCallback (const ProgressCallback & callback)
+{
+    m_progressCallback = callback;
+}
+
 bool SudokuBoard::generateMathdokuKillerSudokuTypes (BoardContents & puzzle,
                                               BoardContents & solution,
                                               Difficulty difficultyRequired,
@@ -104,6 +109,10 @@ bool SudokuBoard::generateMathdokuKillerSudokuTypes (BoardContents & puzzle,
 	int numTries = 0;
 	bool success = false;
 	while (true) {
+	    if (m_progressCallback &&
+	        ! m_progressCallback (numTries, maxTries)) {
+	        return false;
+	    }
 	    MathdokuGenerator mg (m_graph);
 	    // Find numbers to satisfy Sudoku rules: they will be the solution.
 	    solution = fillBoard();
@@ -155,6 +164,10 @@ bool SudokuBoard::generateSudokuRoxdokuTypes (BoardContents & puzzle,
             ((symmetry == DIAGONAL_1) ? "DIAGONAL_1" : "DIAGONAL_2");
     }
     while (true) {
+        if (m_progressCallback &&
+            ! m_progressCallback (count, maxTries)) {
+            return false;
+        }
         // Fill the board with values that satisfy the Sudoku rules but are
         // chosen in a random way: these values are the solution of the puzzle.
         currSolution = this->fillBoard();
@@ -237,6 +250,25 @@ bool SudokuBoard::generateSudokuRoxdokuTypes (BoardContents & puzzle,
             }
         }
     }
+}
+
+int SudokuBoard::countGuesses (const BoardContents & puzzle, int nSamples)
+{
+    if (nSamples < 1) {
+        nSamples = 1;
+    }
+    setSeed();
+    int total = 0;
+    for (int n = 0; n < nSamples; n++) {
+        BoardContents answer = solveBoard (puzzle,
+                                           (nSamples == 1) ? NotRandom : Random);
+        if (answer.isEmpty()) {
+            return -1;
+        }
+        analyseMoves (m_stats);
+        total += m_stats.nGuesses;
+    }
+    return total / nSamples;
 }
 
 Difficulty SudokuBoard::calculateRating (const BoardContents & puzzle,

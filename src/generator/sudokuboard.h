@@ -226,6 +226,25 @@ public:
      * Initialize or re-initialize the random number generator.
      */
     void                    setSeed();
+
+    /**
+     * Set an optional callback to report generation progress.
+     * The callback receives (current, maximum) and returns false to cancel.
+     */
+    void                    setProgressCallback (const ProgressCallback & callback);
+
+    /**
+     * Count the number of guesses required to solve a puzzle.
+     *
+     * @param puzzle        The board-contents of the puzzle to be solved.
+     * @param nSamples      Number of solver runs to average over.
+     *
+     * @return              The number of guesses required, or -1 if the
+     *                      puzzle has no solution.
+     */
+    int                     countGuesses (const BoardContents & puzzle,
+                                          int nSamples = 1);
+
 	QString	                getMessage() { return messageString; };
     
 protected:
@@ -279,6 +298,7 @@ protected:
 
 private:
 	QString                 messageString;
+    ProgressCallback        m_progressCallback;
 
     SKGraph *               m_graph;
     int                     m_vacant;

@@ -286,6 +286,10 @@ bool SudokuGame::canStartEmpty() const {
 	return true;
 }
 
+bool SudokuGame::canPrint() {
+	return true;
+}
+
 Game SudokuGame::startEmpty() {
 	if(!m_graph) {
 		m_graph = new SKGraph(m_order, TypeSudoku);
@@ -298,14 +302,15 @@ Game SudokuGame::startEmpty() {
 	return Game(puzzle);
 }
 
-Game SudokuGame::createGame(int difficulty, int symmetry) {
+Game SudokuGame::createGame(int difficulty, int symmetry, bool interactive,
+                            const ProgressCallback & progress) {
 	if(!m_graph) {
 		m_graph = new SKGraph(m_order, TypeSudoku);
 		m_graph->initSudoku();
 	}
 	
 	auto* puzzle = new Puzzle(getParent(), m_graph, true);
-	puzzle->init(difficulty, symmetry);
+	puzzle->init(difficulty, symmetry, interactive, progress);
 
 	return Game(puzzle);
 }
@@ -343,6 +348,10 @@ bool RoxdokuGame::canStartEmpty() const {
 	return true;
 }
 
+bool RoxdokuGame::canPrint() {
+	return false;
+}
+
 Game RoxdokuGame::startEmpty() {
 	if(!m_graph) {
 		m_graph = new SKGraph(m_order, TypeRoxdoku);
@@ -355,14 +364,15 @@ Game RoxdokuGame::startEmpty() {
 	return Game(puzzle);
 }
 
-Game RoxdokuGame::createGame(int difficulty, int symmetry) {
+Game RoxdokuGame::createGame(int difficulty, int symmetry, bool interactive,
+                             const ProgressCallback & progress) {
 	if(!m_graph) {
 		m_graph = new SKGraph(m_order, TypeRoxdoku);
 		m_graph->initRoxdoku();
 	}
 
 	auto* puzzle = new Puzzle(getParent(), m_graph, true);
-	puzzle->init(difficulty, symmetry);
+	puzzle->init(difficulty, symmetry, interactive, progress);
 
 	return Game(puzzle);
 }
@@ -400,6 +410,13 @@ bool CustomGame::canStartEmpty() const {
 	return true;
 }
 
+bool CustomGame::canPrint() {
+	if (! createSKGraphObject()) {
+	    return false;
+	}
+	return (m_graph->sizeZ() <= 1);
+}
+
 Game CustomGame::startEmpty() {
 	if (! createSKGraphObject()) {
 	    return Game();
@@ -410,12 +427,13 @@ Game CustomGame::startEmpty() {
 	return Game(puzzle);
 }
 
-Game CustomGame::createGame(int difficulty, int symmetry) {
+Game CustomGame::createGame(int difficulty, int symmetry, bool interactive,
+                            const ProgressCallback & progress) {
 	if (! createSKGraphObject()) {
 	    return Game();
 	}
 	auto* puzzle = new Puzzle(getParent(), m_graph, true);
-	puzzle->init(difficulty, symmetry);
+	puzzle->init(difficulty, symmetry, interactive, progress);
 
 	return Game(puzzle);
 }

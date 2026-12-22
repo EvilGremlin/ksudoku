@@ -10,6 +10,7 @@ set(ksudoku_SRCS
 	gamevariants.cpp gamevariants.h
 	welcomescreen.cpp welcomescreen.h
 	puzzleprinter.cpp puzzleprinter.h
+	printmultipledialog.cpp printmultipledialog.h
 )
 
 set(ksudoku_views_SRCS
